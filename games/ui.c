@@ -1,72 +1,19 @@
-/* Games collection - screens: home, game list, game card, statistics, records,
- * settings, confirm dialog, play header, pause menu and result card. */
-#define ASSET_ICONS
+/* Games collection - screens in the plain MOCOR list style: white page, title bar, one text row per item,
+ * a flat highlight bar on the selected row, standard soft-key bar (select / back). Input logic: ui_key below. */
 #include "ui.h"
 
-#define C_BG1   RGB(14,20,36)
-#define C_BG2   RGB(30,40,68)
-#define C_CARD  RGB(36,46,74)
-#define C_CARD2 RGB(50,63,98)
-#define C_BAR2  RGB(10,14,26)
-#define C_RED   RGB(214,70,64)
-#define C_GREEN RGB(46,160,90)
+#define C_PAGE  RGB(255,255,255)
+#define C_TITLE RGB(36,70,130)
+#define C_SEL   RGB(0,102,204)
+#define C_SEP   RGB(222,224,228)
+#define C_TXT   RGB(20,20,24)
+#define C_SUB   RGB(110,114,122)
+#define C_KEYS  RGB(238,239,242)
+#define C_RED   RGB(200,40,40)
+#define C_GREEN RGB(30,130,60)
+#define ROW_Y   (HDR_Y + 30)                     /* first row under the 30 px title bar */
 
 static const char *const k_cat_name[CAT_COUNT] = { "פעולה", "חשיבה ופאזלים", "משחקי לוח" };
-static const char *const k_cat_desc[CAT_COUNT + 1] = { "נחש, בלוקים, שובר לבנים וחלל", "2048, סודוקו, מוקשים ועוד",
-                                                       "שחמט, דמקה, רברסי וארבע בשורה", "שיאים, היסטוריה ואיפוס" };
-static const uint8_t  k_cat_icon[CAT_COUNT] = { IC_SHOOTER, IC_SOKO, IC_CHESS };
-static const uint16_t k_cat_acc[CAT_COUNT + 1] = { RGB(226,96,70), RGB(64,146,226), RGB(70,176,104), RGB(206,156,44) };
-
-/* ---------------- drawing helpers ---------------- */
-static uint16_t mix(uint16_t c1, uint16_t c2, int t) {          /* t: 0 = c1 .. 16 = c2 */
-    int r = (((c1 >> 11) & 31) * (16 - t) + ((c2 >> 11) & 31) * t) >> 4;
-    int g = (((c1 >> 5) & 63) * (16 - t) + ((c2 >> 5) & 63) * t) >> 4;
-    int b = ((c1 & 31) * (16 - t) + (c2 & 31) * t) >> 4;
-    return (uint16_t)((r << 11) | (g << 5) | b);
-}
-static void grad(app_t *a, int x, int y, int w, int h, uint16_t c1, uint16_t c2) {
-    for (int i = 0; i < h; i += 2) g_fill(a, x, y + i, w, h - i < 2 ? 1 : 2, mix(c1, c2, i * 16 / h));
-}
-static void content(app_t *a) { a->dy = (uint8_t)(a->fxkind == FX_SLIDE ? a->fx * 12 : 0); }
-
-static void header(app_t *a, const char *title, const char *sub, uint16_t acc) {
-    a->dy = 0;
-    grad(a, 0, STATUS_H, LCD_W, BOT - STATUS_H, C_BG1, C_BG2);
-    grad(a, 0, HDR_Y, LCD_W, 36, mix(acc, C_BLACK, 5), mix(acc, C_BLACK, 9));
-    g_fill(a, 0, HDR_Y + 34, LCD_W, 2, acc);
-    if (sub) {
-        g_text(a, 6, HDR_Y + 1, 228, 20, title, C_WHITE, 18, ALIGN_CENTER_VMID);
-        g_text(a, 6, HDR_Y + 20, 228, 14, sub, C_DIM, 12, ALIGN_CENTER_VMID);
-    } else g_text(a, 6, HDR_Y, 228, 34, title, C_WHITE, 20, ALIGN_CENTER_VMID);
-    content(a);
-}
-
-/* ok = 1: the square centre key (OK) does what the left soft key does -> shown in the middle */
-static void softkeys(app_t *a, const char *l, const char *r, int ok) {
-    a->dy = 0;
-    g_fill(a, 0, BOT, LCD_W, LCD_H - BOT, C_BAR2);
-    g_fill(a, 0, BOT, LCD_W, 1, C_CARD2);
-    g_text(a, 4, BOT, ok ? 78 : 110, LCD_H - BOT, l, C_WHITE, 16, ALIGN_LEFT_VMID);
-    if (ok) {
-        g_rrect(a, 84, BOT + 6, 12, 12, C_WHITE);
-        g_fill(a, 87, BOT + 9, 6, 6, C_BAR2);
-        g_text(a, 98, BOT, 60, LCD_H - BOT, "אישור", C_DIM, 14, ALIGN_CENTER_VMID);
-    }
-    g_text(a, ok ? 158 : 126, BOT, ok ? 78 : 110, LCD_H - BOT, r, C_WHITE, 16, ALIGN_RIGHT_VMID);
-}
-
-static void tile(app_t *a, int x, int y, int s, uint16_t col, int icon) {
-    int sc = (s - 4) / 12;
-    g_rrect(a, x, y, s, s, col);
-    g_fill(a, x + 3, y + 2, s - 6, s / 3, mix(col, C_WHITE, 3));          /* soft gloss */
-    g_icon(a, g_icons[icon], x + (s - 12 * sc) / 2, y + (s - 12 * sc) / 2, sc, C_WHITE);
-}
-
-/* selectable card: accent frame when selected */
-static void card(app_t *a, int x, int y, int w, int h, int on, uint16_t acc) {
-    if (on) { g_rrect(a, x, y, w, h, acc); g_rrect(a, x + 2, y + 2, w - 4, h - 4, mix(acc, C_CARD, 11)); }
-    else g_rrect(a, x, y, w, h, C_CARD);
-}
 
 static char *put_u(char *p, uint32_t v) {
     char t[10]; int n = 0;
@@ -86,222 +33,206 @@ static void txt_time(app_t *a, int x, int y, int w, int h, uint32_t s, uint16_t 
     char t[16]; put_time(t, s); g_text(a, x, y, w, h, t, col, font, align);
 }
 
+/* page + title bar */
+static void page(app_t *a, const char *title) {
+    a->dy = 0;
+    g_fill(a, 0, STATUS_H, LCD_W, BOT - STATUS_H, C_PAGE);
+    g_fill(a, 0, HDR_Y, LCD_W, 30, C_TITLE);
+    g_text(a, 6, HDR_Y, 228, 30, title, C_WHITE, 18, ALIGN_CENTER_VMID);
+}
+static void softkeys(app_t *a, const char *l, const char *r) {
+    a->dy = 0;
+    g_fill(a, 0, BOT, LCD_W, LCD_H - BOT, C_KEYS);
+    g_fill(a, 0, BOT, LCD_W, 1, C_SEP);
+    g_text(a, 6, BOT, 110, LCD_H - BOT, l, C_TXT, 16, ALIGN_LEFT_VMID);
+    g_text(a, 124, BOT, 110, LCD_H - BOT, r, C_TXT, 16, ALIGN_RIGHT_VMID);
+}
+/* one list row: number (1..9) on the right, text, optional value on the left; returns the text colour */
+static uint16_t row(app_t *a, int i, int h, int on, int num, const char *txt, const char *val) {
+    int y = ROW_Y + i * h;
+    uint16_t fg = on ? C_WHITE : C_TXT;
+    if (on) g_fill(a, 0, y, LCD_W, h - 1, C_SEL);
+    g_fill(a, 0, y + h - 1, LCD_W, 1, C_SEP);
+    if (num) g_num(a, 212, y, 24, h - 1, (uint32_t)num, on ? C_WHITE : C_SUB, 14, ALIGN_CENTER_VMID);
+    g_text(a, 76, y, num ? 134 : 158, h - 1, txt, fg, 16, ALIGN_RIGHT_VMID);
+    if (val) g_text(a, 6, y, 70, h - 1, val, on ? C_WHITE : C_SUB, 14, ALIGN_LEFT_VMID);
+    return fg;
+}
+static void best_txt(app_t *a, int g, char *t) {
+    uint32_t b = a->rec[g].best;
+    if (b) put_u(t, b); else { t[0] = '-'; t[1] = '-'; t[2] = 0; }
+}
 static int is_win_game(int g) { return (k_games[g]->flags & (GF_WINS | GF_LOWER)) != 0; }
 static uint32_t total_plays(app_t *a, int cat) {
     uint32_t n = 0;
     for (int g = 0; g < N_GAMES; g++) if (cat < 0 || k_games[g]->cat == cat) n += a->rec[g].plays;
     return n;
 }
+static const char *best_label(int g) {
+    return (k_games[g]->flags & GF_WINS) ? "ניצחונות" : (k_games[g]->flags & GF_LOWER) ? "שיא (מעט)" : "שיא";
+}
 
 /* ---------------- screens ---------------- */
 static void render_home(app_t *a) {
-    header(a, "משחקים", "15 משחקים  |  שיאים וסטטיסטיקה לכל משחק", RGB(80,100,170));
+    char t[12];
+    page(a, "משחקים");
     for (int c = 0; c <= CAT_COUNT; c++) {
-        int y = 60 + c * 58, on = (c == a->cat); uint16_t acc = k_cat_acc[c];
-        card(a, 8, y, 224, 52, on, acc);
-        tile(a, 182, y + 5, 42, acc, c < CAT_COUNT ? k_cat_icon[c] : IC_SUDOKU);
-        g_text(a, 54, y + 4, 124, 24, c < CAT_COUNT ? k_cat_name[c] : "שיאים וסטטיסטיקה", C_WHITE, 17, ALIGN_RIGHT_VMID);
-        g_text(a, 54, y + 28, 124, 20, k_cat_desc[c], on ? C_WHITE : C_DIM, 12, ALIGN_RIGHT_VMID);
-        g_rrect(a, 14, y + 12, 34, 28, on ? acc : C_CARD2);
-        g_num(a, 14, y + 12, 34, 28, c < CAT_COUNT ? hub_cat_games((uint8_t)c, 0) : total_plays(a, -1), C_WHITE, 15, ALIGN_CENTER_VMID);
+        if (c < CAT_COUNT) put_u(t, hub_cat_games((uint8_t)c, 0)); else put_u(t, total_plays(a, -1));
+        row(a, c, 34, c == a->cat, c + 1, c < CAT_COUNT ? k_cat_name[c] : "שיאים וסטטיסטיקה", t);
     }
-    softkeys(a, "בחר", "יציאה", 1);
-}
-
-static void best_cell(app_t *a, int x, int y, int w, int g, uint16_t col) {
-    uint32_t b = a->rec[g].best;
-    if (b) g_num(a, x, y, w, 18, b, col, 15, ALIGN_CENTER_VMID);
-    else g_text(a, x, y, w, 18, "---", C_DIM, 13, ALIGN_CENTER_VMID);
-    g_text(a, x, y + 16, w, 14, (k_games[g]->flags & GF_WINS) ? "ניצחונות" : (k_games[g]->flags & GF_LOWER) ? "הכי מעט" : "שיא", C_DIM, 11, ALIGN_CENTER_VMID);
+    g_text(a, 6, ROW_Y + 4 * 34 + 6, 228, 18, "17 משחקים", C_SUB, 13, ALIGN_CENTER_VMID);
+    softkeys(a, "בחר", "יציאה");
 }
 
 static void render_list(app_t *a) {
-    uint8_t idx[N_GAMES]; uint32_t n = hub_cat_games(a->cat, idx); uint16_t acc = k_cat_acc[a->cat];
-    header(a, k_cat_name[a->cat], "אישור: פרטי משחק  |  1-7: התחלה מהירה  |  #: שיאים", acc);
-    for (uint32_t i = 0; i < n; i++) {
-        const game_t *g = k_games[idx[i]];
-        int y = 58 + (int)i * 34, on = (i == a->sel);
-        card(a, 6, y, 228, 32, on, acc);
-        tile(a, 204, y + 3, 26, g->bar, g->icon);
-        g_text(a, 64, y, 136, 32, g->name, C_WHITE, 16, ALIGN_RIGHT_VMID);
-        best_cell(a, 10, y + 1, 52, idx[i], C_GOLD);
-    }
-    softkeys(a, "פתח", "חזור", 1);
+    uint8_t idx[N_GAMES]; uint32_t n = hub_cat_games(a->cat, idx); char t[12];
+    int h = n > 7 ? 27 : 30;
+    page(a, k_cat_name[a->cat]);
+    for (uint32_t i = 0; i < n; i++) { best_txt(a, idx[i], t); row(a, (int)i, h, i == a->sel, (int)i + 1, k_games[idx[i]]->name, t); }
+    softkeys(a, "בחר", "חזור");
 }
 
-static void stat_box(app_t *a, int x, int y, const char *label, uint32_t v, int is_time, uint16_t acc) {
-    g_rrect(a, x, y, 72, 48, C_CARD);
-    g_fill(a, x + 6, y + 2, 60, 2, acc);
-    if (is_time) txt_time(a, x, y + 4, 72, 24, v, C_WHITE, 16, ALIGN_CENTER_VMID);
-    else if (v || is_time < 0) g_num(a, x, y + 4, 72, 24, v, C_WHITE, 17, ALIGN_CENTER_VMID);
-    else g_text(a, x, y + 4, 72, 24, "---", C_DIM, 15, ALIGN_CENTER_VMID);
-    g_text(a, x, y + 28, 72, 18, label, C_DIM, 12, ALIGN_CENTER_VMID);
+static void line(app_t *a, int i, const char *label, const char *val, uint16_t col) {   /* label : value */
+    int y = ROW_Y + i * 24;
+    g_fill(a, 0, y + 23, LCD_W, 1, C_SEP);
+    g_text(a, 110, y, 124, 23, label, C_SUB, 14, ALIGN_RIGHT_VMID);
+    g_text(a, 6, y, 104, 23, val, col, 15, ALIGN_LEFT_VMID);
 }
 
 static void render_card(app_t *a) {
-    const game_t *g = k_games[a->game]; rec_t *r = &a->rec[a->game];
-    header(a, g->name, k_cat_name[g->cat], g->bar);
-    g_rrect(a, 80, 60, 80, 80, mix(g->bar, C_WHITE, 4));
-    tile(a, 84, 64, 72, g->bar, g->icon);
-    g_text(a, 8, 60, 70, 20, "<", C_DIM, 16, ALIGN_CENTER_VMID);
-    g_text(a, 162, 60, 70, 20, ">", C_DIM, 16, ALIGN_CENTER_VMID);
-    g_rrect(a, 8, 146, 224, 68, C_CARD);
-    g_text(a, 14, 148, 212, 64, g->help, C_WHITE, 13, ALIGN_RIGHT_VMID);
-    stat_box(a, 160, 220, (g->flags & GF_WINS) ? "ניצחונות" : (g->flags & GF_LOWER) ? "שיא (מעט)" : "שיא", r->best, 0, C_GOLD);
-    stat_box(a, 84, 220, "משחקים", r->plays, -1, k_cat_acc[g->cat]);
-    if (a->game == 5) stat_box(a, 8, 220, "שלב נוכחי", (uint32_t)SOKO_LEVEL(a) + 1, -1, g->bar);
-    else stat_box(a, 8, 220, "זמן משחק", r->secs, 1, g->bar);
-    g_text(a, 8, 272, 224, 22, a->game == 0 ? "#: סטטיסטיקה   0: הגדרות   חצים: משחק אחר" : "#: סטטיסטיקה מלאה   חצים: משחק אחר",
-           C_DIM, 12, ALIGN_CENTER_VMID);
-    softkeys(a, "שחק", "חזור", 1);
-}
-
-static void stat_row(app_t *a, int i, const char *label, const char *val, uint16_t col) {
-    int y = 60 + i * 22;
-    g_rrect(a, 8, y, 224, 20, (i & 1) ? C_CARD : C_CARD2);
-    g_text(a, 110, y, 116, 20, label, C_DIM, 13, ALIGN_RIGHT_VMID);
-    g_text(a, 14, y, 96, 20, val, col, 15, ALIGN_LEFT_VMID);
+    const game_t *g = k_games[a->game]; rec_t *r = &a->rec[a->game]; char t[16];
+    page(a, g->name);
+    g_text(a, 8, ROW_Y + 2, 224, 112, g->help, C_TXT, 14, ALIGN_RIGHT_VMID);
+    g_fill(a, 0, ROW_Y + 118, LCD_W, 1, C_SEP);
+    best_txt(a, a->game, t);              line(a, 5, best_label(a->game), t, C_TXT);
+    put_u(t, r->plays);                   line(a, 6, "משחקים", t, C_TXT);
+    if (a->game == 5) { put_u(t, (uint32_t)SOKO_LEVEL(a) + 1); line(a, 7, "שלב נוכחי", t, C_TXT); }
+    else { put_time(t, r->secs); line(a, 7, "זמן משחק", t, C_TXT); }
+    g_text(a, 6, ROW_Y + 8 * 24 + 2, 228, 18, a->game == 0 ? "#: סטטיסטיקה  0: הגדרות  חצים: משחק אחר" : "#: סטטיסטיקה  חצים: משחק אחר",
+           C_SUB, 12, ALIGN_CENTER_VMID);
+    softkeys(a, "שחק", "חזור");
 }
 
 static void render_stats(app_t *a) {
     const game_t *g = k_games[a->game]; rec_t *r = &a->rec[a->game]; char t[24], *p; int i = 0;
-    header(a, "סטטיסטיקה", g->name, g->bar);
-    if (r->best) put_u(t, r->best); else { t[0] = '-'; t[1] = '-'; t[2] = 0; }
-    stat_row(a, i++, (g->flags & GF_WINS) ? "ניצחונות (שיא)" : (g->flags & GF_LOWER) ? "שיא (הכי מעט)" : "שיא אישי", t, C_GOLD);
-    put_u(t, r->plays); stat_row(a, i++, "משחקים ששוחקו", t, C_WHITE);
+    page(a, g->name);
+    best_txt(a, a->game, t); line(a, i++, (g->flags & GF_WINS) ? "ניצחונות" : (g->flags & GF_LOWER) ? "שיא (הכי מעט)" : "שיא אישי", t, C_TXT);
+    put_u(t, r->plays); line(a, i++, "משחקים ששוחקו", t, C_TXT);
     if (is_win_game(a->game) || r->wins) {
         p = put_u(t, r->wins); *p++ = '/'; p = put_u(p, r->losses); *p++ = '/'; put_u(p, r->draws);
-        stat_row(a, i++, "ניצחון/הפסד/תיקו", t, C_WHITE);
+        line(a, i++, "ניצחון/הפסד/תיקו", t, C_TXT);
         p = put_u(t, r->plays ? (uint32_t)r->wins * 100u / r->plays : 0); *p++ = '%'; *p = 0;
-        stat_row(a, i++, "אחוז הצלחה", t, C_GREEN);
+        line(a, i++, "אחוז הצלחה", t, C_GREEN);
         p = put_u(t, r->streak); *p++ = '/'; put_u(p, r->best_streak);
-        stat_row(a, i++, "רצף נוכחי/שיא", t, C_WHITE);
+        line(a, i++, "רצף נוכחי/שיא", t, C_TXT);
     } else {
-        put_u(t, r->plays ? r->total / r->plays : 0); stat_row(a, i++, "תוצאה ממוצעת", t, C_WHITE);
-        put_u(t, r->last); stat_row(a, i++, "תוצאה אחרונה", t, C_WHITE);
-        put_u(t, r->total); stat_row(a, i++, "ניקוד מצטבר", t, C_WHITE);
+        put_u(t, r->plays ? r->total / r->plays : 0); line(a, i++, "תוצאה ממוצעת", t, C_TXT);
+        put_u(t, r->last); line(a, i++, "תוצאה אחרונה", t, C_TXT);
+        put_u(t, r->total); line(a, i++, "ניקוד מצטבר", t, C_TXT);
     }
-    put_time(t, r->secs); stat_row(a, i++, "זמן משחק כולל", t, C_WHITE);
+    put_time(t, r->secs); line(a, i++, "זמן משחק כולל", t, C_TXT);
     if (r->best_time) put_time(t, r->best_time); else { t[0] = '-'; t[1] = '-'; t[2] = 0; }
-    stat_row(a, i++, "ניצחון מהיר ביותר", t, C_WHITE);
-    g_text(a, 8, 216, 224, 18, "5 המשחקים האחרונים (החדש מימין)", C_DIM, 12, ALIGN_RIGHT_VMID);
+    line(a, i++, "ניצחון מהיר ביותר", t, C_TXT);
+    p = t;                                                   /* last 5 results, newest first */
     for (int h = 0; h < REC_HIST; h++) {
-        uint32_t e = r->hist[h], kind = e >> 28; int x = 188 - h * 45;
-        static const uint16_t kc[5] = { RGB(40,50,80), RGB(46,160,90), RGB(200,64,60), RGB(110,116,140), RGB(60,110,200) };
-        g_rrect(a, x, 236, 42, 40, kc[kind < 5 ? kind : 0]);
-        if (!kind) { g_text(a, x, 236, 42, 40, "-", C_DIM, 14, ALIGN_CENTER_VMID); continue; }
-        g_num(a, x, 238, 42, 20, e & 0x0FFFFFFFu, C_WHITE, 14, ALIGN_CENTER_VMID);
-        g_text(a, x, 256, 42, 18, kind == H_WIN ? "ניצחון" : kind == H_LOSS ? "הפסד" : kind == H_DRAW ? "תיקו" : "ניקוד", C_WHITE, 11, ALIGN_CENTER_VMID);
+        uint32_t e = r->hist[h], kind = e >> 28;
+        if (!kind) break;
+        if (h) *p++ = ' ';
+        *p++ = kind == H_WIN ? 'W' : kind == H_LOSS ? 'L' : kind == H_DRAW ? 'D' : '#';
+        if (kind == H_SCORE) p = put_u(p, (e & 0x0FFFFFFFu) > 99999u ? 99999u : e & 0x0FFFFFFFu);
     }
-    softkeys(a, "איפוס", "חזור", 0);
+    if (p == t) { *p++ = '-'; }
+    *p = 0;
+    line(a, i++, "אחרונים", t, C_TXT);
+    softkeys(a, "איפוס", "חזור");
 }
 
 static void render_confirm(app_t *a) {
-    header(a, "איפוס נתונים", 0, C_RED);
-    a->dy = 0;
-    g_rrect(a, 16, 88, 208, 140, C_RED);
-    g_rrect(a, 18, 90, 204, 136, C_CARD);
-    g_text(a, 24, 98, 192, 24, "למחוק את כל הנתונים של:", C_WHITE, 15, ALIGN_CENTER_VMID);
-    g_text(a, 24, 124, 192, 30, a->confirm < N_GAMES ? k_games[a->confirm]->name : "כל המשחקים", C_GOLD, 19, ALIGN_CENTER_VMID);
-    g_text(a, 24, 156, 192, 36, "שיאים, היסטוריה, זמנים וסטטיסטיקה", C_DIM, 13, ALIGN_CENTER_VMID);
-    g_text(a, 24, 192, 192, 26, "לא ניתן לבטל פעולה זו", RGB(255,150,140), 13, ALIGN_CENTER_VMID);
-    softkeys(a, "מחק", "ביטול", 0);
+    page(a, "איפוס נתונים");
+    g_text(a, 10, ROW_Y + 20, 220, 24, "למחוק את כל הנתונים של:", C_TXT, 16, ALIGN_CENTER_VMID);
+    g_text(a, 10, ROW_Y + 48, 220, 28, a->confirm < N_GAMES ? k_games[a->confirm]->name : "כל המשחקים", C_TITLE, 18, ALIGN_CENTER_VMID);
+    g_text(a, 10, ROW_Y + 82, 220, 40, "שיאים, היסטוריה, זמנים וסטטיסטיקה", C_SUB, 14, ALIGN_CENTER_VMID);
+    g_text(a, 10, ROW_Y + 128, 220, 24, "לא ניתן לבטל פעולה זו", C_RED, 14, ALIGN_CENTER_VMID);
+    softkeys(a, "מחק", "ביטול");
 }
 
 static void render_scores(app_t *a) {
-    uint8_t idx[N_GAMES]; uint32_t n = hub_cat_games(a->cat, idx); uint16_t acc = k_cat_acc[CAT_COUNT];
-    header(a, "שיאים וסטטיסטיקה", k_cat_name[a->cat], acc);
-    g_text(a, 8, 56, 40, 16, "<", C_DIM, 14, ALIGN_LEFT_VMID);
-    g_text(a, 192, 56, 40, 16, ">", C_DIM, 14, ALIGN_RIGHT_VMID);
+    uint8_t idx[N_GAMES]; uint32_t n = hub_cat_games(a->cat, idx); char t[24], *p;
+    int h = n > 7 ? 27 : 30;
+    page(a, k_cat_name[a->cat]);
     for (uint32_t i = 0; i < n; i++) {
-        uint8_t gi = idx[i]; const game_t *g = k_games[gi]; int y = 58 + (int)i * 31, on = (i == a->ssel);
-        card(a, 6, y, 228, 29, on, acc);
-        tile(a, 206, y + 2, 25, g->bar, g->icon);
-        g_text(a, 88, y, 114, 29, g->name, C_WHITE, 15, ALIGN_RIGHT_VMID);
-        uint32_t b = a->rec[gi].best;
-        if (b) g_num(a, 46, y, 42, 29, b, C_GOLD, 15, ALIGN_CENTER_VMID);
-        else g_text(a, 46, y, 42, 29, "---", C_DIM, 13, ALIGN_CENTER_VMID);
-        g_num(a, 10, y, 34, 29, a->rec[gi].plays, C_DIM, 13, ALIGN_CENTER_VMID);
+        p = t; best_txt(a, idx[i], t); while (*p) p++;
+        *p++ = ' '; *p++ = '('; p = put_u(p, a->rec[idx[i]].plays); *p++ = ')'; *p = 0;
+        row(a, (int)i, h, i == a->ssel, 0, k_games[idx[i]]->name, t);
     }
-    g_text(a, 104, 276, 128, 18, "משחקים בקטגוריה:", C_DIM, 12, ALIGN_RIGHT_VMID);
-    g_num(a, 10, 276, 92, 18, total_plays(a, a->cat), C_WHITE, 14, ALIGN_LEFT_VMID);
-    softkeys(a, "איפוס הכל", "חזור", 0);
+    g_text(a, 6, BOT - 18, 228, 16, "חצים ימינה/שמאלה: קטגוריה", C_SUB, 12, ALIGN_CENTER_VMID);
+    softkeys(a, "איפוס הכל", "חזור");
 }
 
 static void render_snake_set(app_t *a) {
-    static const char *const labels[4] = { "מהירות", "קירות המסך", "גדילה וניקוד", "התחל משחק" };
+    static const char *const labels[6] = { "מהירות", "קירות המסך", "גדילה וניקוד", "מפה", "מצב שלבים", "התחל משחק" };
     static const char *const spds[4] = { "רגיל", "איטי", "מהיר", "טורבו" };
-    uint16_t acc = RGB(40,140,60);
-    header(a, "הגדרות נחש", "ימינה/שמאלה לשינוי  |  נשמר אוטומטית", acc);
-    for (int i = 0; i < 4; i++) {
-        int y = 64 + i * 46, on = (i == a->sel);
-        card(a, 10, y, 220, 40, on, acc);
-        g_text(a, 112, y, 110, 40, labels[i], C_WHITE, 16, ALIGN_RIGHT_VMID);
-        const char *val = "";
+    page(a, "הגדרות נחש");
+    for (int i = 0; i < 6; i++) {
+        const char *val = 0;
         if (i == 0) val = spds[SN_SPEED(a)];
         else if (i == 1) val = SN_WALLS(a) ? "חוסמים" : "פתוחים";
-        else if (i == 2) val = SN_GROW(a) ? "כפול (+2)" : "רגיל (+1)";
-        if (val[0]) g_text(a, 18, y, 92, 40, val, C_GOLD, 15, ALIGN_LEFT_VMID);
+        else if (i == 2) val = SN_GROW(a) ? "כפול" : "רגיל";
+        else if (i == 3) val = SN_STAGES(a) ? "לפי שלב" : sn_map_name((int)SN_MAP(a));
+        else if (i == 4) val = SN_STAGES(a) ? "פעיל" : "כבוי";
+        row(a, i, 32, i == a->sel, 0, labels[i], val);
     }
-    softkeys(a, "שנה", "חזור", 1);
+    g_text(a, 6, ROW_Y + 6 * 32 + 4, 228, 18, "ימינה/שמאלה לשינוי, נשמר אוטומטית", C_SUB, 12, ALIGN_CENTER_VMID);
+    softkeys(a, "שנה", "חזור");
 }
 
 /* ---------------- play screen ---------------- */
-static void overlay_box(app_t *a, int x, int y, int w, int h, uint16_t frame) {
-    if (a->fxkind == FX_POP && a->fx) { int d = a->fx * h / 12; y += d; h -= 2 * d; d = a->fx * w / 12; x += d; w -= 2 * d; }
-    g_rrect(a, x - 2, y - 2, w + 4, h + 4, C_BLACK);
-    g_rrect(a, x, y, w, h, frame);
-    g_rrect(a, x + 2, y + 2, w - 4, h - 4, C_CARD);
+static void box(app_t *a, int x, int y, int w, int h, const char *title) {   /* flat dialog */
+    g_fill(a, x - 1, y - 1, w + 2, h + 2, C_SUB);
+    g_fill(a, x, y, w, h, C_PAGE);
+    g_fill(a, x, y, w, 26, C_TITLE);
+    g_text(a, x + 4, y, w - 8, 26, title, C_WHITE, 16, ALIGN_CENTER_VMID);
 }
 
 static void render_menu(app_t *a, const game_t *g) {
     static const char *const items[4] = { "המשך משחק", "משחק חדש", "איך משחקים?", "יציאה" };
     if (a->menu == 2) {
-        overlay_box(a, 14, 66, 212, 196, g->bar);
-        if (a->fx > 1) return;
-        g_text(a, 20, 70, 200, 28, "איך משחקים", C_GOLD, 18, ALIGN_CENTER_VMID);
-        g_text(a, 22, 100, 196, 156, g->help, C_WHITE, 14, ALIGN_RIGHT_VMID);
+        box(a, 12, 60, 216, 222, "איך משחקים");
+        g_text(a, 18, 90, 204, 186, g->help, C_TXT, 14, ALIGN_RIGHT_VMID);
         return;
     }
-    overlay_box(a, 32, 78, 176, 164, g->bar);
-    if (a->fx > 1) return;
-    g_text(a, 36, 82, 168, 28, "המשחק מושהה", C_WHITE, 18, ALIGN_CENTER_VMID);
+    box(a, 30, 84, 180, 26 + 4 * 30, "המשחק מושהה");
     for (int i = 0; i < 4; i++) {
-        int y = 114 + i * 31, on = (i == a->msel);
-        if (on) g_rrect(a, 40, y, 160, 28, g->bar);
-        g_text(a, 44, y, 128, 28, items[i], C_WHITE, 16, ALIGN_RIGHT_VMID);
-        g_num(a, 174, y, 22, 28, (uint32_t)i + 1, on ? C_WHITE : C_DIM, 13, ALIGN_CENTER_VMID);
+        int y = 110 + i * 30, on = i == a->msel;
+        if (on) g_fill(a, 30, y, 180, 29, C_SEL);
+        g_fill(a, 30, y + 29, 180, 1, C_SEP);
+        g_num(a, 182, y, 24, 29, (uint32_t)i + 1, on ? C_WHITE : C_SUB, 13, ALIGN_CENTER_VMID);
+        g_text(a, 36, y, 144, 29, items[i], on ? C_WHITE : C_TXT, 16, ALIGN_RIGHT_VMID);
     }
 }
 
 static void render_result(app_t *a, const game_t *g) {
     rec_t *r = &a->rec[a->game];
-    uint16_t fr = a->over == 2 ? C_GREEN : a->over == 3 ? RGB(120,126,150) : (g->flags ? C_RED : g->bar);
     const char *title = a->over == 2 ? (a->game == 5 ? "השלב הושלם!" : "ניצחון!") : a->over == 3 ? "תיקו" : (g->flags ? "הפסד" : "המשחק נגמר");
-    overlay_box(a, 22, 82, 196, 172, fr);
-    if (a->fx > 1) return;
-    g_fill(a, 24, 84, 192, 30, fr);
-    g_text(a, 24, 84, 192, 30, title, C_WHITE, 20, ALIGN_CENTER_VMID);
-    int y = 118;
+    box(a, 24, 90, 192, 150, title);
+    int y = 122;
     if (a->newrec) {
-        g_rrect(a, 40, y, 160, 22, (a->fx & 1) ? C_WHITE : C_GOLD);
-        g_text(a, 40, y, 160, 22, (g->flags & GF_WINS) ? "רצף ניצחונות שיא!" : "שיא חדש!", C_BLACK, 15, ALIGN_CENTER_VMID);
-        y += 26;
-    } else y += 6;
-    g_text(a, 120, y, 90, 20, "תוצאה", C_DIM, 14, ALIGN_RIGHT_VMID);
-    g_num(a, 30, y, 88, 20, a->score, C_WHITE, 16, ALIGN_LEFT_VMID);
-    g_text(a, 120, y + 22, 90, 20, (g->flags & GF_WINS) ? "ניצחונות" : "שיא", C_DIM, 14, ALIGN_RIGHT_VMID);
-    g_num(a, 30, y + 22, 88, 20, r->best, C_GOLD, 16, ALIGN_LEFT_VMID);
-    g_text(a, 120, y + 44, 90, 20, "זמן", C_DIM, 14, ALIGN_RIGHT_VMID);
-    txt_time(a, 30, y + 44, 88, 20, a->secs, C_WHITE, 16, ALIGN_LEFT_VMID);
-    g_text(a, 26, 226, 188, 24, "אישור: שוב   |   ימני: יציאה", C_DIM, 12, ALIGN_CENTER_VMID);
+        g_text(a, 28, y, 184, 20, (g->flags & GF_WINS) ? "רצף ניצחונות שיא!" : "שיא חדש!", C_GREEN, 15, ALIGN_CENTER_VMID);
+        y += 24;
+    }
+    g_text(a, 120, y, 90, 20, "תוצאה", C_SUB, 14, ALIGN_RIGHT_VMID);
+    g_num(a, 30, y, 88, 20, a->score, C_TXT, 16, ALIGN_LEFT_VMID);
+    g_text(a, 120, y + 22, 90, 20, (g->flags & GF_WINS) ? "ניצחונות" : "שיא", C_SUB, 14, ALIGN_RIGHT_VMID);
+    g_num(a, 30, y + 22, 88, 20, r->best, C_TXT, 16, ALIGN_LEFT_VMID);
+    g_text(a, 120, y + 44, 90, 20, "זמן", C_SUB, 14, ALIGN_RIGHT_VMID);
+    txt_time(a, 30, y + 44, 88, 20, a->secs, C_TXT, 16, ALIGN_LEFT_VMID);
 }
 
 static void render_play(app_t *a) {
     const game_t *g = k_games[a->game];
     a->dy = 0;
     g_fill(a, 0, STATUS_H, LCD_W, BOT - STATUS_H, g->bg);
-    grad(a, 0, HDR_Y, LCD_W, 32, mix(g->bar, C_WHITE, 2), mix(g->bar, C_BLACK, 4));
+    g_fill(a, 0, HDR_Y, LCD_W, 32, C_TITLE);
     g_num(a, 4, HDR_Y, 64, 20, a->score, C_WHITE, 18, ALIGN_LEFT_VMID);
     g_text(a, 4, HDR_Y + 19, 64, 13, "ניקוד", C_DIM, 11, ALIGN_LEFT_VMID);
     g_num(a, 172, HDR_Y, 64, 20, a->rec[a->game].best, C_GOLD, 16, ALIGN_RIGHT_VMID);
@@ -309,11 +240,10 @@ static void render_play(app_t *a) {
     g_text(a, 68, HDR_Y, 104, 19, g->name, C_WHITE, 14, ALIGN_CENTER_VMID);
     txt_time(a, 68, HDR_Y + 18, 104, 14, a->secs, C_DIM, 12, ALIGN_CENTER_VMID);
     g->draw(a);
-    if (a->over) { render_result(a, g); softkeys(a, "שוב", "יציאה", 1); }
-    else if (a->menu == 2) softkeys(a, "", "חזור", 0);
-    else if (a->menu) { render_menu(a, g); softkeys(a, "בחר", "המשך", 1); }
-    else softkeys(a, "תפריט", "השהה", 0);
-    if (a->menu == 2) render_menu(a, g);
+    if (a->over) { render_result(a, g); softkeys(a, "שוב", "יציאה"); }
+    else if (a->menu == 2) { render_menu(a, g); softkeys(a, "", "חזור"); }
+    else if (a->menu) { render_menu(a, g); softkeys(a, "בחר", "המשך"); }
+    else softkeys(a, "תפריט", "השהה");
 }
 
 void ui_render(app_t *a) {
@@ -361,13 +291,13 @@ static int key_play(app_t *a, int k) {
         else if (k == KEY_RSK) pick = 0;
         if (pick == 0) { a->menu = 0; hub_pause(a, 0); }
         else if (pick == 1) hub_start(a, a->game);
-        else if (pick == 2) { a->menu = 2; hub_anim(a, FX_POP, 3); }
+        else if (pick == 2) a->menu = 2;
         else if (pick == 3) { hub_abandon(a); open_card(a, a->game); }
         return 0;
     }
     if (k == KEY_LSK || k == KEY_RSK) {
         a->menu = 1; a->msel = k == KEY_RSK ? 3 : 0;
-        hub_pause(a, 1); hub_anim(a, FX_POP, 3);
+        hub_pause(a, 1);
         return 0;
     }
     a->active = 1;
@@ -376,7 +306,7 @@ static int key_play(app_t *a, int k) {
 }
 
 int ui_key(app_t *a, uint8_t k) {
-    uint8_t idx[N_GAMES]; uint8_t old = a->screen;
+    uint8_t idx[N_GAMES];
     switch (a->screen) {
     case SC_HOME:
         if (up(k)) a->cat = wrap(a->cat - 1, CAT_COUNT + 1);
@@ -406,7 +336,7 @@ int ui_key(app_t *a, uint8_t k) {
         if (g_is_ok(k) || k == KEY_LSK) hub_start(a, a->game);
         else if (k == KEY_HASH) { a->back = SC_CARD; a->screen = SC_STATS; }
         else if (k == KEY_0 && a->game == 0) { a->screen = SC_SNAKE_SET; a->sel = 0; }
-        else if (left(k) || right(k)) { a->sel = wrap(a->sel + (left(k) ? 1 : -1), n); a->game = idx[a->sel]; hub_anim(a, FX_SLIDE, 2); }
+        else if (left(k) || right(k)) { a->sel = wrap(a->sel + (left(k) ? 1 : -1), n); a->game = idx[a->sel]; }
         else if (k == KEY_RSK) { a->screen = SC_LIST; }
         break;
     }
@@ -432,14 +362,16 @@ int ui_key(app_t *a, uint8_t k) {
         break;
     }
     case SC_SNAKE_SET:
-        if (up(k)) a->sel = wrap(a->sel - 1, 4);
-        else if (down(k)) a->sel = wrap(a->sel + 1, 4);
+        if (up(k)) a->sel = wrap(a->sel - 1, 6);
+        else if (down(k)) a->sel = wrap(a->sel + 1, 6);
         else if (k == KEY_RSK) { a->game = 0; a->screen = SC_CARD; }
         else if (left(k) || right(k) || g_is_ok(k) || k == KEY_LSK) {
             uint8_t *o = &a->rec[0].opt[0];
             if (a->sel == 0) *o = (uint8_t)((*o & ~3u) | ((*o + (left(k) ? 3u : 1u)) & 3u));
             else if (a->sel == 1) *o ^= 4u;
             else if (a->sel == 2) *o ^= 8u;
+            else if (a->sel == 3) *o = (uint8_t)((*o & 0x8Fu) | (wrap((int)SN_MAP(a) + (left(k) ? -1 : 1), SN_MAPS) << 4));
+            else if (a->sel == 4) *o ^= 0x80u;
             else { hub_start(a, 0); break; }
             hub_save_rec(a, 0);
         }
@@ -448,6 +380,5 @@ int ui_key(app_t *a, uint8_t k) {
         key_play(a, k);
         break;
     }
-    if (a->screen != old && a->screen != SC_PLAY) hub_anim(a, FX_SLIDE, 3);
     return 0;
 }

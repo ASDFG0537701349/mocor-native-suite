@@ -1,4 +1,4 @@
-"""Host logic tests for the v27 SRS falling-blocks game (g_action.c compiled natively, hub services stubbed).
+"""Host logic tests for the SRS falling-blocks game (g_action.c compiled natively, hub services stubbed).
 
 usage: python tests/test_tetris_host.py          (from games/; needs cc)
 

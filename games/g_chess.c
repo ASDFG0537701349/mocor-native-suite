@@ -68,4 +68,4 @@ static void ch_draw(app_t *a) {
            C_WHITE, 12, ALIGN_CENTER_VMID);
 }
 const game_t game_chess = { "שחמט", "אתה הלבן נגד הטלפון. חצים להזזת הסמן, 5 לבחירת כלי ו-5 במשבצת היעד. 0 ביטול בחירה. המהלך האחרון מסומן בצהוב. פט = תיקו.",
-    IC_CHESS, CAT_BOARD, 0, GF_WINS, RGB(60,45,35), RGB(90,60,40), ch_init, ch_key, ch_step, ch_draw };
+    IC_CHESS, CAT_BOARD, 0, GF_WINS, RGB(60,45,35), RGB(90,60,40), ch_init, ch_key, ch_step, ch_draw, 0, 0 };

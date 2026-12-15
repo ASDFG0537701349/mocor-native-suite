@@ -5,6 +5,7 @@ const game_t *const k_games[N_GAMES] = {
     &game_snake, &game_blocks, &game_breakout, &game_shooter,
     &game_2048, &game_soko, &game_mines, &game_sudoku, &game_fifteen, &game_flip, &game_same,
     &game_chess, &game_c4, &game_reversi, &game_checkers,
+    &game_memory, &game_race,                           /* new indices only (record files gNN follow the index) */
 };
 
 /* ---------------- basic services ---------------- */
@@ -196,6 +197,7 @@ void hub_reset(app_t *a, int g) {
         g_zero(r, sizeof(*r));
         r->seq = seq; r->opt[0] = (uint8_t)(i == 0 ? o : 0);   /* snake keeps its settings */
         hub_save_rec(a, i);                                     /* a zero record, not a deleted file */
+        if (k_games[i]->reset) k_games[i]->reset(a);
     }
 }
 
@@ -268,7 +270,11 @@ void g_finish(app_t *a, int result) {
     hub_anim(a, FX_POP, 5);
 }
 
+static void leave(app_t *a) {
+    if (a->screen == SC_PLAY && !a->over && k_games[a->game]->leave) k_games[a->game]->leave(a);
+}
 void hub_abandon(app_t *a) {
+    leave(a);
     if (a->screen == SC_PLAY && !a->over) session_end(a, -1);
     timers_stop(a);
     a->paused = 0; a->menu = 0;
@@ -322,6 +328,7 @@ static uint32_t win_proc(uint32_t win, uint32_t msg, uint32_t param) {
     case MSG_LOSE_FOCUS:
         /* real-time games open the pause menu; turn-based ones keep their position */
         if (a->screen == SC_PLAY && k_games[a->game]->tick && !a->over) { a->paused = 1; a->menu = 1; a->msel = 0; }
+        leave(a);                                    /* save a game in progress (sudoku) */
         timers_stop(a);
         stop_id(&a->utimer); a->fx = 0;
         FN_MMIDEFAULT_AllowTurnOffBackLight(1);

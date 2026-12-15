@@ -1,115 +1,12 @@
 /* Action games (timer driven). */
 #include "games.h"
 
-/* ======================= Snake (v16 hub, now real-time) ======================= */
-static void sn_food(app_t *a) {
-    snake_t *s = &a->u.sn;
-    for (int t = 0; t < 200; t++) {
-        uint8_t fx = (uint8_t)g_rnd(a, 16), fy = (uint8_t)g_rnd(a, 16); int hit = 0;
-        for (uint16_t i = 0; i < s->len; i++) if (s->x[i] == fx && s->y[i] == fy) { hit = 1; break; }
-        if (!hit) { s->fx = fx; s->fy = fy; return; }
-    }
-}
-static void sn_bonus_spawn(app_t *a) {
-    snake_t *s = &a->u.sn;
-    for (int t = 0; t < 200; t++) {
-        uint8_t bx = (uint8_t)g_rnd(a, 16), by = (uint8_t)g_rnd(a, 16);
-        int hit = (bx == s->fx && by == s->fy);
-        for (uint16_t i = 0; !hit && i < s->len; i++) if (s->x[i] == bx && s->y[i] == by) hit = 1;
-        if (!hit) { s->bx = bx; s->by = by; s->b_ticks = 180; return; }
-    }
-}
-static void sn_init(app_t *a) {
-    static const uint8_t spd_tbl[4] = { 7, 10, 4, 2 };
-    snake_t *s = &a->u.sn;
-    s->len = 3; s->dir = s->ndir = D_RIGHT;
-    s->speed = spd_tbl[SN_SPEED(a)];
-    s->level = 1; s->grow_pend = 0; s->b_ticks = 0; s->eaten = 0;
-    for (int i = 0; i < 3; i++) { s->x[i] = (uint8_t)(8 - i); s->y[i] = 8; }
-    sn_food(a);
-}
-static void sn_key(app_t *a, int k) {
-    snake_t *s = &a->u.sn; int d = g_dir(k);
-    if (d == D_NONE) return;
-    /* two quick turns inside one step (e.g. up then left) used to lose the second one:
-     * the second turn is queued and applied on the next step */
-    if (s->ndir != s->dir) { if ((d ^ 2) != s->ndir && d != s->ndir) s->qdir = (uint8_t)(d + 1); }
-    else if ((d ^ 2) != s->dir) s->ndir = (uint8_t)d;
-}
-static void sn_step(app_t *a) {
-    snake_t *s = &a->u.sn;
-    if (s->b_ticks > 0) s->b_ticks--;
-    if (++s->wait < s->speed) return;
-    s->wait = 0; s->dir = s->ndir;
-    if (s->qdir) { if (((s->qdir - 1) ^ 2) != s->dir) s->ndir = (uint8_t)(s->qdir - 1); s->qdir = 0; }
-    int nx = (int)s->x[0] + (s->dir == D_RIGHT) - (s->dir == D_LEFT);
-    int ny = (int)s->y[0] + (s->dir == D_DOWN) - (s->dir == D_UP);
-    if (SN_WALLS(a)) {
-        if (nx < 0 || nx >= 16 || ny < 0 || ny >= 16) { g_finish(a, 0); return; }
-    } else {
-        nx = (nx + 16) & 15; ny = (ny + 16) & 15;
-    }
-    for (uint16_t i = 0; i + 1 < s->len; i++) if (s->x[i] == nx && s->y[i] == ny) { g_finish(a, 0); return; }
-    int eat = (nx == s->fx && ny == s->fy);
-    int eat_b = (s->b_ticks > 0 && nx == s->bx && ny == s->by);
-    if (eat) s->grow_pend = (uint8_t)(s->grow_pend + (SN_GROW(a) ? 2 : 1));
-    if (eat_b && s->grow_pend < 200) s->grow_pend++;
-    if (s->grow_pend && s->len < 250) { s->len++; s->grow_pend--; }
-    for (int i = (int)s->len - 1; i > 0; i--) { s->x[i] = s->x[i - 1]; s->y[i] = s->y[i - 1]; }
-    s->x[0] = (uint8_t)nx; s->y[0] = (uint8_t)ny;
-    if (eat_b) {
-        a->score += 20u + ((uint32_t)s->b_ticks * 80u) / 180u;
-        s->b_ticks = 0;
-    }
-    if (eat) {
-        a->score += SN_GROW(a) ? 20u : 10u;
-        s->eaten++;
-        s->level = (uint8_t)(1 + (s->len - 3) / 5);
-        uint8_t min_spd = (SN_SPEED(a) == 3) ? 1 : 2;
-        if ((s->eaten & 3u) == 0 && s->speed > min_spd) s->speed--;
-        sn_food(a);
-        if ((s->eaten % 5u) == 0 && s->b_ticks == 0) sn_bonus_spawn(a);
-    }
-}
-static void sn_draw(app_t *a) {
-    static const char *const ranks[4] = { "מתחיל", "זריז", "נחש על", "אלוף" };
-    snake_t *s = &a->u.sn;
-    g_fill(a, 6, 58, 228, 228, SN_WALLS(a) ? RGB(200,50,50) : RGB(40,60,40));
-    for (int y = 0; y < 16; y++) for (int x = 0; x < 16; x++)              /* subtle checker board */
-        g_fill(a, 8 + x * 14, 60 + y * 14, 14, 14, ((x + y) & 1) ? RGB(14,22,14) : RGB(20,30,20));
-    g_rrect(a, 8 + s->fx * 14 + 2, 60 + s->fy * 14 + 2, 10, 10, RGB(240,60,60));
-    g_fill(a, 8 + s->fx * 14 + 6, 60 + s->fy * 14 + 1, 2, 3, RGB(90,200,90));
-    if (s->b_ticks > 0 && (s->b_ticks > 40 || (s->b_ticks & 4))) {
-        g_fill(a, 8 + s->bx * 14 + 1, 60 + s->by * 14 + 1, 12, 12, RGB(255,215,0));
-        g_fill(a, 8 + s->bx * 14 + 4, 60 + s->by * 14 + 4, 6, 6, RGB(255,255,220));
-    }
-    for (uint16_t i = s->len; i-- > 0; )
-        g_fill(a, 8 + s->x[i] * 14 + 1, 60 + s->y[i] * 14 + 1, 12, 12, i ? ((i & 1) ? RGB(60,200,60) : RGB(50,180,55)) : RGB(160,255,160));
-    {                                                                   /* eyes look where the head goes */
-        int hx = 8 + s->x[0] * 14, hy = 60 + s->y[0] * 14;
-        int ex = s->dir == D_LEFT ? 3 : s->dir == D_RIGHT ? 8 : 3, ey = s->dir == D_UP ? 3 : s->dir == D_DOWN ? 8 : 3;
-        int ox = (s->dir == D_UP || s->dir == D_DOWN) ? 5 : 0, oy = ox ? 0 : 5;
-        g_fill(a, hx + ex, hy + ey, 3, 3, C_BLACK); g_fill(a, hx + ex + ox, hy + ey + oy, 3, 3, C_BLACK);
-    }
-    int rk = (s->level >= 7) ? 3 : (s->level >= 4) ? 2 : (s->level >= 2) ? 1 : 0;
-    if (s->b_ticks > 0) {
-        int bw = (s->b_ticks * 38) / 180;
-        g_fill(a, 88, 286, 38, 5, RGB(40,55,40));
-        if (bw > 0) g_fill(a, 88, 286, bw, 5, RGB(255,215,0));
-    }
-    g_text(a, 130, 281, 102, 15, ranks[rk], RGB(180,255,180), 12, ALIGN_RIGHT_VMID);
-    g_text(a, 46, 281, 42, 15, "שלב", C_WHITE, 12, ALIGN_RIGHT_VMID);
-    g_num(a, 8, 281, 36, 15, s->level, RGB(255,230,150), 12, ALIGN_LEFT_VMID);
-}
-const game_t game_snake = { "נחש", "חצים או 2/4/6/8 לכיוון. אכול תפוחים כדי לגדול, ומטבע זהב לבונוס. אל תתנגש בעצמך. הגדרות: מקש 0 בכרטיס המשחק.",
-    IC_SNAKE, CAT_ACTION, 3, 0, RGB(20,30,20), RGB(40,110,40), sn_init, sn_key, sn_step, sn_draw };
-
 /* ================= Falling blocks - port of jserv/tetris game.c (MIT) ================= */
 #define BW 12
 #define BH 20
 #define LEVEL_MAX 25
 #define TDELTA(l) ((LEVEL_MAX - (l) + 1) * 3)
-/* v27: SRS (Super Rotation System). States 0,R,2,L of each piece = true 90-degree clockwise rotations about
+/* SRS (Super Rotation System). States 0,R,2,L of each piece = true 90-degree clockwise rotations about
  * the piece centre inside its 3x3 box (4x4 for I); packed (x<<4|y), y down. Spawn state 0 = guideline spawn.
  * Order O I T S Z L J (colour = k_bcol[type + 1]: yellow, cyan, purple, green, red, orange, blue). */
 static const uint8_t k_pos[7][4][4] = {
@@ -278,7 +175,7 @@ static void bl_draw(app_t *a) {
     g_text(a, 160, 248, 76, 20, branks[rk], RGB(150,220,255), 14, ALIGN_CENTER_VMID);
 }
 const game_t game_blocks = { "בלוקים נופלים", "4/6 הזזה, 5 סיבוב עם כיוון השעון, 1 נגד כיוון השעון, 8 למטה, 2 הפלה מיידית (בונוס). מלא שורות כדי למחוק אותן. המסגרת האפורה מראה היכן הצורה תנחת.",
-    IC_BLOCKS, CAT_ACTION, 5, 0, RGB(15,15,25), RGB(50,60,120), bl_init, bl_key, bl_step, bl_draw };
+    IC_BLOCKS, CAT_ACTION, 5, 0, RGB(15,15,25), RGB(50,60,120), bl_init, bl_key, bl_step, bl_draw, 0, 0 };
 
 /* ================= Brick breaker - port of cursed-breakout (MIT) ================= */
 #define BR_X0 0
@@ -363,7 +260,7 @@ static void bo_draw(app_t *a) {
     g_num(a, 86, 270, 32, 18, o->level, RGB(255,230,150), 13, ALIGN_LEFT_VMID);
 }
 const game_t game_breakout = { "שובר לבנים", "4/6 הזזת המחבט, 1/3 קפיצה מהירה, 5 שיגור הכדור. שבור את כל הלבנים. פגיעות ברצף מגדילות את המכפיל, וכל 2000 נקודות נותנות כדור נוסף.",
-    IC_BREAKOUT, CAT_ACTION, 4, 0, RGB(10,10,30), RGB(110,40,40), bo_init, bo_key, bo_step, bo_draw };
+    IC_BREAKOUT, CAT_ACTION, 4, 0, RGB(10,10,30), RGB(110,40,40), bo_init, bo_key, bo_step, bo_draw, 0, 0 };
 
 /* ================= Space defender - port of Alien Destroyer play() (MIT) ================= */
 #define AL_Y 74
@@ -458,4 +355,4 @@ static void sh_draw(app_t *a) {
     for (int i = 0; i < s->hp; i++) g_fill(a, 228 - i * 12, 58, 8, 8, RGB(240,70,70));
 }
 const game_t game_shooter = { "מגן החלל", "4/6 תזוזה, 5 או 2 ירי. פגע בחלליות והתחמק מהפצצות. יש לך 3 חיים, וכל גל גדול מהקודם.",
-    IC_SHOOTER, CAT_ACTION, 4, 0, RGB(5,5,25), RGB(40,60,120), sh_init, sh_key, sh_step, sh_draw };
+    IC_SHOOTER, CAT_ACTION, 4, 0, RGB(5,5,25), RGB(40,60,120), sh_init, sh_key, sh_step, sh_draw, 0, 0 };

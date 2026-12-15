@@ -114,7 +114,7 @@ static void g2_draw(app_t *a) {
     }
 }
 const game_t game_2048 = { "2048", "חצים או 2/4/6/8 מזיזים את כל האריחים. שני אריחים זהים מתאחדים. הגע ל-2048 (המסגרת תהפוך לזהב) והמשך לשיא. * או 0: ביטול מהלך אחד.",
-    IC_G2048, CAT_PUZZLE, 0, 0, RGB(250,248,239), RGB(143,122,102), g2_init, g2_key, g2_step, g2_draw };
+    IC_G2048, CAT_PUZZLE, 0, 0, RGB(250,248,239), RGB(143,122,102), g2_init, g2_key, g2_step, g2_draw, 0, 0 };
 
 /* ================= Fifteen - port of sgt-puzzles fifteen.c (MIT) ================= */
 static int fi_parity(const uint8_t *t, int n) {                         /* perm_parity() */
@@ -168,7 +168,7 @@ static void fi_draw(app_t *a) {
     }
 }
 const game_t game_fifteen = { "פאזל 15", "חצים או 2/4/6/8 מחליקים אריח אל החור. סדר את המספרים 1 עד 15 בשורות. אריח במקומו נצבע בירוק. השיא: הכי מעט מהלכים.",
-    IC_FIFTEEN, CAT_PUZZLE, 0, GF_LOWER, RGB(245,235,215), RGB(130,90,50), fi_init, fi_key, 0, fi_draw };
+    IC_FIFTEEN, CAT_PUZZLE, 0, GF_LOWER, RGB(245,235,215), RGB(130,90,50), fi_init, fi_key, 0, fi_draw, 0, 0 };
 
 /* ================= Flip (lights out) - port of sgt-puzzles flip.c, CROSSES (MIT) ================= */
 static void fl_press(uint8_t *g, int x, int y) {
@@ -207,7 +207,7 @@ static void fl_draw(app_t *a) {
     }
 }
 const game_t game_flip = { "כבה את האורות", "חצים לבחירה, 5 הופך משבצת ואת ארבע שכנותיה. כבה את כל האורות במעט לחיצות ככל האפשר.",
-    IC_FLIP, CAT_PUZZLE, 0, GF_LOWER, RGB(25,30,45), RGB(60,70,110), fl_init, fl_key, 0, fl_draw };
+    IC_FLIP, CAT_PUZZLE, 0, GF_LOWER, RGB(25,30,45), RGB(60,70,110), fl_init, fl_key, 0, fl_draw, 0, 0 };
 
 /* ================= SameGame - port of sgt-puzzles samegame.c (MIT), 10x10, 3 colours ================= */
 #define SG_W 10
@@ -277,9 +277,9 @@ static void sg_draw(app_t *a) {
     g_fill(a, 10 + s->cx * 22 + 8, 56 + s->cy * 23 + 8, 6, 6, C_BLACK);
 }
 const game_t game_same = { "קבוצות צבע", "חצים לבחירה, 5 מוחק קבוצה של 2 ומעלה באותו צבע. קבוצה גדולה שווה הרבה יותר נקודות. נקה את כל הלוח לניצחון.",
-    IC_SAME, CAT_PUZZLE, 0, 0, RGB(20,20,30), RGB(120,60,140), sg_init, sg_key, 0, sg_draw };
+    IC_SAME, CAT_PUZZLE, 0, 0, RGB(20,20,30), RGB(120,60,140), sg_init, sg_key, 0, sg_draw, 0, 0 };
 
-/* ================= Minesweeper (v16 hub, 9x9 / 10 mines, first click is safe) ================= */
+/* ================= Minesweeper (9x9 / 10 mines, first click is safe) ================= */
 static void mi_place(app_t *a, int sx, int sy) {
     mines_t *m = &a->u.mi; int placed = 0;
     g_zero(m->v, sizeof(m->v));
@@ -346,96 +346,5 @@ static void mi_draw(app_t *a) {
     }
 }
 const game_t game_mines = { "שולה מוקשים", "חצים לבחירה, 5 חשיפה, # או * או 0 דגל. המספר מראה כמה מוקשים סביב. הלחיצה הראשונה תמיד בטוחה.",
-    IC_MINES, CAT_PUZZLE, 0, GF_WINS, RGB(210,212,218), RGB(70,90,110), mi_init, mi_key, 0, mi_draw };
+    IC_MINES, CAT_PUZZLE, 0, GF_WINS, RGB(210,212,218), RGB(70,90,110), mi_init, mi_key, 0, mi_draw, 0, 0 };
 
-/* ================= Sudoku (generate a full grid, then remove clues while the solution stays unique) ================= */
-static uint16_t su_free(const uint8_t *g, int i) {
-    int r = i / 9, c = i % 9, b = (r / 3) * 27 + (c / 3) * 3; uint16_t m = 0;
-    for (int k = 0; k < 9; k++) {
-        uint8_t v1 = g[r * 9 + k] & 15, v2 = g[k * 9 + c] & 15, v3 = g[b + (k / 3) * 9 + k % 3] & 15;
-        m |= (uint16_t)((1u << v1) | (1u << v2) | (1u << v3));   /* bit 0 (empty) is masked below */
-    }
-    return (uint16_t)(~m & 0x3FE);
-}
-/* Iterative backtracking with fewest-candidates cell choice. Counts solutions up to 'limit';
- * on reaching it, g holds the last solution found. rnd: try candidates in random order. */
-static int su_count(app_t *a, uint8_t *g, int limit, int rnd) {
-    uint8_t cell[81]; uint16_t cand[81]; int d = 0, n = 0;
-    for (;;) {
-        int best = -1, bc = 10; uint16_t bm = 0;
-        for (int i = 0; i < 81; i++) if (!g[i]) {
-            uint16_t m = su_free(g, i); int c = 0;
-            for (uint16_t t = m; t; t &= (uint16_t)(t - 1)) c++;
-            if (c < bc) { bc = c; best = i; bm = m; if (!c) break; }
-        }
-        if (best < 0) { if (++n >= limit) return n; }
-        else if (bc) { cell[d] = (uint8_t)best; cand[d] = bm; d++; }
-        for (;;) {                                                       /* advance / backtrack */
-            if (!d) return n;
-            int i = cell[d - 1];
-            g[i] = 0;
-            if (!cand[d - 1]) { d--; continue; }
-            int pick = 0, cnt = 0, v = 1;
-            for (uint16_t t = cand[d - 1]; t; t &= (uint16_t)(t - 1)) cnt++;
-            if (rnd) pick = (int)g_rnd(a, (uint32_t)cnt);
-            for (;; v++) if ((cand[d - 1] >> v) & 1) { if (!pick) break; pick--; }
-            cand[d - 1] &= (uint16_t)~(1u << v);
-            g[i] = (uint8_t)v;
-            break;
-        }
-    }
-}
-static void su_init(app_t *a) {
-    sudoku_t *s = &a->u.su; uint8_t order[81], tmp[81]; int givens = 81;
-    g_zero(s->sol, 81);
-    su_count(a, s->sol, 1, 1);
-    for (int i = 0; i < 81; i++) { s->g[i] = s->sol[i]; order[i] = (uint8_t)i; }
-    for (int i = 80; i > 0; i--) { int j = (int)g_rnd(a, (uint32_t)i + 1); uint8_t t = order[i]; order[i] = order[j]; order[j] = t; }
-    for (int k = 0; k < 81 && givens > 30; k++) {
-        int i = order[k]; uint8_t keep = s->g[i];
-        s->g[i] = 0;
-        for (int j = 0; j < 81; j++) tmp[j] = s->g[j];
-        if (su_count(a, tmp, 2, 0) != 1) s->g[i] = keep; else givens--;
-    }
-    for (int i = 0; i < 81; i++) if (s->g[i]) s->g[i] |= 0x10;          /* given clue */
-    s->cx = s->cy = 4;
-    a->score = (uint32_t)(81 - givens);
-}
-static int su_conflict(const uint8_t *g, int i) {
-    int r = i / 9, c = i % 9, b = (r / 3) * 27 + (c / 3) * 3, v = g[i] & 15;
-    if (!v) return 0;
-    for (int k = 0; k < 9; k++) {
-        int p1 = r * 9 + k, p2 = k * 9 + c, p3 = b + (k / 3) * 9 + k % 3;
-        if ((p1 != i && (g[p1] & 15) == v) || (p2 != i && (g[p2] & 15) == v) || (p3 != i && (g[p3] & 15) == v)) return 1;
-    }
-    return 0;
-}
-static void su_key(app_t *a, int k) {
-    sudoku_t *s = &a->u.su; int i = s->cy * 9 + s->cx;
-    if (k == KEY_UP) { if (s->cy) s->cy--; }
-    else if (k == KEY_DOWN) { if (s->cy < 8) s->cy++; }
-    else if (k == KEY_LEFT) { if (s->cx) s->cx--; }
-    else if (k == KEY_RIGHT) { if (s->cx < 8) s->cx++; }
-    else if (!(s->g[i] & 0x10) && ((k >= KEY_1 && k <= KEY_9) || k == KEY_0 || k == KEY_STAR || k == KEY_HASH)) {
-        s->g[i] = (k >= KEY_1 && k <= KEY_9) ? (uint8_t)(k - KEY_1 + 1) : 0;
-        int empty = 0, ok = 1;
-        for (int j = 0; j < 81; j++) { if (!(s->g[j] & 15)) empty++; if ((s->g[j] & 15) != s->sol[j]) ok = 0; }
-        a->score = (uint32_t)empty;
-        if (ok) g_finish(a, 1);
-    }
-}
-static void su_draw(app_t *a) {
-    sudoku_t *s = &a->u.su;
-    g_fill(a, 6, 56, 228, 228, RGB(40,40,60));
-    for (int i = 0; i < 81; i++) {
-        int x = i % 9, y = i / 9, px = 8 + x * 25 + x / 3, py = 58 + y * 25 + y / 3; uint8_t v = s->g[i];
-        uint8_t cur = s->g[s->cy * 9 + s->cx] & 15;
-        uint16_t bg = (x == s->cx && y == s->cy) ? RGB(255,225,120) : (cur && (v & 15) == cur) ? RGB(200,230,200) :
-                      (x == s->cx || y == s->cy || (x / 3 == s->cx / 3 && y / 3 == s->cy / 3)) ? RGB(225,232,245) : C_WHITE;
-        g_fill(a, px, py, 24, 24, bg);
-        if (v & 15) g_num(a, px, py, 24, 24, v & 15, (v & 0x10) ? C_BLACK : su_conflict(s->g, i) ? RGB(220,30,30) : RGB(30,80,200),
-                          (v & 0x10) ? 16 : 15, ALIGN_CENTER_VMID);
-    }
-}
-const game_t game_sudoku = { "סודוקו", "חצים לתנועה, 1-9 מילוי, 0 מחיקה. ספרה שמתנגשת מסומנת באדום, ומספרים זהים מודגשים בירוק. לכל לוח פתרון יחיד.",
-    IC_SUDOKU, CAT_PUZZLE, 0, GF_WINS, RGB(236,238,244), RGB(60,80,140), su_init, su_key, 0, su_draw };

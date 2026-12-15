@@ -85,7 +85,7 @@ static void c4_draw(app_t *a) {
     g_text(a, 4, 266, 232, 24, g->think ? "הטלפון חושב..." : "חצים עמודה  |  אישור להפיל", C_WHITE, 12, ALIGN_CENTER_VMID);
 }
 const game_t game_c4 = { "ארבע בשורה", "אתה האדום. צור רצף של 4 (שורה, טור או אלכסון) לפני הטלפון. 4/6 בחירת עמודה, 5 הפלה. לוח מלא = תיקו.",
-    IC_C4, CAT_BOARD, 0, GF_WINS, RGB(15,25,45), RGB(30,75,180), c4_init, c4_key, c4_step, c4_draw };
+    IC_C4, CAT_BOARD, 0, GF_WINS, RGB(15,25,45), RGB(30,75,180), c4_init, c4_key, c4_step, c4_draw, 0, 0 };
 
 /* ======================= 2. Reversi / Othello (8x8) ======================= */
 static int rv_flips(const uint8_t b[8][8], int r, int c, uint8_t p, uint8_t out[8][8]) {
@@ -177,7 +177,7 @@ static void rv_draw(app_t *a) {
     g_text(a, 60, 276, 120, 20, g->think ? "הטלפון חושב..." : "אישור להניח", C_WHITE, 12, ALIGN_CENTER_VMID);
 }
 const game_t game_reversi = { "רברסי", "אתה השחור. הנח כלי כך שכלים לבנים ייכלאו בינו לבין כלי שחור, והם יתהפכו. נקודה ירוקה = מהלך חוקי. פינות הן המקום החזק. 5 להניח.",
-    IC_REVERSI, CAT_BOARD, 0, GF_WINS, RGB(15,50,25), RGB(25,100,45), rv_init, rv_key, rv_step, rv_draw };
+    IC_REVERSI, CAT_BOARD, 0, GF_WINS, RGB(15,50,25), RGB(25,100,45), rv_init, rv_key, rv_step, rv_draw, 0, 0 };
 
 /* ======================= 3. Checkers / Draughts (8x8) ======================= */
 static int ck_own(uint8_t v, uint8_t p) { return p == 1 ? (v == 1 || v == 2) : (v == 3 || v == 4); }
@@ -286,4 +286,4 @@ static void ck_step(app_t *a) {
     g_text(a, 4, 276, 232, 20, g->think ? "הטלפון חושב..." : g->chain ? "המשך לאכול, או 0 לסיום" : "אישור לבחור ולהזיז (לבן)", C_WHITE, 12, ALIGN_CENTER_VMID);
 }
 const game_t game_checkers = { "דמקה", "אתה הלבן. זוז באלכסון קדימה, ואכול בקפיצה מעל כלי של הטלפון. אפשר לאכול כמה כלים ברצף. כלי שמגיע לקצה הופך למלך (נקודה זהובה). 5 בחר/הזז, 0 ביטול.",
-    IC_CHECKERS, CAT_BOARD, 0, GF_WINS, RGB(50,35,25), RGB(110,70,40), ck_init, ck_key, ck_step, ck_draw };
+    IC_CHECKERS, CAT_BOARD, 0, GF_WINS, RGB(50,35,25), RGB(110,70,40), ck_init, ck_key, ck_step, ck_draw, 0, 0 };

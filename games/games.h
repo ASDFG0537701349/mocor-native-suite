@@ -6,7 +6,7 @@
 #include "assets.h"
 
 #define APP_MAGIC    0x47414D33u          /* "GAM3" */
-#define WIN_ID_GAMES 0x00330078u          /* same window id as the v16 hub */
+#define WIN_ID_GAMES 0x00330078u          /* games hub window id */
 #define LCD_W 240
 #define LCD_H 320
 #define STATUS_H 18
@@ -45,9 +45,11 @@ typedef struct {
     void (*key)(app_t *, int k);         /* raw MOCOR key code */
     void (*step)(app_t *);               /* timer tick (NULL if tick == 0) */
     void (*draw)(app_t *);
+    void (*leave)(app_t *);              /* optional: the session is left unfinished (exit, focus lost) */
+    void (*reset)(app_t *);              /* optional: "reset data" for this game (extra files) */
 } game_t;
 
-#define N_GAMES 15
+#define N_GAMES 17
 
 /* One record file per game: ?:\Games\gNN{a,b}.dat (two slots, newest valid wins,
  * so a power cut during a write never loses the record). Every record carries its
@@ -76,10 +78,15 @@ typedef struct {
 #define SN_SPEED(a) ((a)->rec[0].opt[0] & 3u)
 #define SN_WALLS(a) (((a)->rec[0].opt[0] >> 2) & 1u)
 #define SN_GROW(a)  (((a)->rec[0].opt[0] >> 3) & 1u)
+#define SN_MAP(a)   (((a)->rec[0].opt[0] >> 4) & 7u)   /* 0 open .. SN_MAPS-1 */
+#define SN_STAGES(a) (((a)->rec[0].opt[0] >> 7) & 1u)  /* stage mode (map + speed change every 10 apples) */
+#define SN_MAPS 5
+#define SU_MARK(a)  ((a)->rec[7].opt[0] & 1u)          /* sudoku: mark wrong digits */
 #define SOKO_LEVEL(a) ((a)->rec[5].opt[0])
 
 /* ---- per-game state ---- */
-typedef struct { uint8_t x[256], y[256]; uint16_t len; uint8_t dir, ndir, qdir, fx, fy, wait, speed, level, grow_pend, bx, by, b_ticks, eaten; } snake_t;
+typedef struct { uint8_t x[256], y[256]; uint16_t len; uint8_t dir, ndir, qdir, fx, fy, wait, speed, level, grow_pend, bx, by, b_ticks, eaten;
+                 uint8_t map, stage, stage_eaten, banner; } snake_t;
 typedef struct {                                   /* jserv/tetris (MIT) */
     uint8_t board[22][14];                         /* GAME_BOARD 20x12 + wall frame */
     int8_t  ox, oy; uint8_t type, orient, has, next, next_orient;
@@ -108,7 +115,27 @@ typedef struct {
     uint16_t moves; uint8_t undo[64];
 } soko_t;
 typedef struct { uint8_t v[9][9], s[9][9], cx, cy, flags, first, stk[81]; } mines_t;
-typedef struct { uint8_t g[81], sol[81], cx, cy, errs; } sudoku_t;
+typedef struct {
+    uint8_t  g[81];                                /* value 1..9 | SU_GIVEN */
+    uint8_t  sol[81];
+    uint16_t notes[81];                            /* pencil marks: bit v = candidate v */
+    uint8_t  cx, cy, level, state, nmode, hints, mistakes, msg;
+    uint8_t  sel, has_save, pad[2];
+    uint32_t best[4];                              /* per level: fastest win (s), 0 = none */
+    uint16_t wins[4];
+} sudoku_t;
+#define SU_GIVEN 0x10
+#define SU_HINTS 3
+typedef struct {                                   /* memory: up to 6x5 cards */
+    uint8_t card[30], st[30];                      /* face 0..14; 0 hidden, 1 open, 2 matched */
+    uint8_t cols, rows, n, cx, cy, first, second, wait, left, level, state, combo;
+    uint16_t moves, misses;
+} memory_t;
+typedef struct {                                   /* race: 4 lanes */
+    int16_t oy[8]; uint8_t ol[8], ot[8];           /* objects: y (px), lane, type (0 none, 1 car, 2 truck, 3 coin, 4 fuel) */
+    uint8_t lane, lives, inv, nitro, boost, speed, gap, units, stage, crash;
+    uint16_t scroll, dist, coins, fuel_ticks;
+} race_t;
 typedef struct { uint8_t t[16], gap; } fifteen_t;   /* sgt-puzzles fifteen.c (MIT) */
 typedef struct { uint8_t g[25], cx, cy; } flip_t;   /* sgt-puzzles flip.c (MIT) */
 typedef struct { uint8_t c[11][10], cx, cy, sel[11][10], nsel; } same_t; /* samegame.c (MIT) */
@@ -134,7 +161,7 @@ struct app {
     union {
         snake_t sn; blocks_t bl; breakout_t bo; shooter_t sh; g2048_t g2; soko_t so;
         mines_t mi; sudoku_t su; fifteen_t fi; flip_t fl; same_t sa; chess_t ch;
-        c4_t c4; reversi_t rv; checkers_t ck;
+        c4_t c4; reversi_t rv; checkers_t ck; memory_t me; race_t ra;
     } u;
 };
 
@@ -152,9 +179,13 @@ void     g_finish(app_t *a, int result); /* R_LOSS / R_WIN / R_DRAW: records the
 void     g_save(app_t *a);               /* save the current game's record (options / progress) */
 void     g_kick(app_t *a);              /* run game->step once, after 30 ms */
 void     g_kick_ms(app_t *a, uint32_t ms); /* run game->step once, after ms */
+/* extra files ?:\Games\gNN<tag>.dat (D:, else E:): header + payload + FNV-1a; 1 = loaded and valid */
+int      g_xload(app_t *a, int g, char tag, void *buf, uint32_t n);
+int      g_xsave(app_t *a, int g, char tag, const void *buf, uint32_t n);
+const char *sn_map_name(int m);          /* g_snake.c */
 
 /* games */
 extern const game_t game_snake, game_blocks, game_breakout, game_shooter, game_2048, game_soko,
                     game_mines, game_sudoku, game_fifteen, game_flip, game_same, game_chess,
-                    game_c4, game_reversi, game_checkers;
+                    game_c4, game_reversi, game_checkers, game_memory, game_race;
 extern const game_t *const k_games[N_GAMES];

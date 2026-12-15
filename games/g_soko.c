@@ -102,4 +102,4 @@ static void so_draw(app_t *a) {
     g_text(a, 6, 276, 228, 18, "* ביטול   0 התחלה   1/3 שלב", RGB(80,60,40), 13, ALIGN_CENTER_VMID);
 }
 const game_t game_soko = { "מחסנאי", "דחוף את כל הארגזים אל הנקודות האדומות. אפשר רק לדחוף, לא למשוך. * ביטול צעד, 0 התחלת השלב מחדש, 1/3 שלב קודם/הבא. 20 שלבים.",
-    IC_SOKO, CAT_PUZZLE, 0, 0, RGB(245,238,220), RGB(120,80,40), so_init, so_key, 0, so_draw };
+    IC_SOKO, CAT_PUZZLE, 0, 0, RGB(245,238,220), RGB(120,80,40), so_init, so_key, 0, so_draw, 0, 0 };
